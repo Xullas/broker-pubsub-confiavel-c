@@ -40,19 +40,12 @@ O sistema desacopla produtores e consumidores por meio de um nó central (**Brok
 
 ```text
 trabalhoFinalSD/
-
 ├── broker.c              # Servidor central: gerencia conexões, tópicos, ACKs e filas offline
-
 ├── producer.c            # Cliente publicador: envia mensagens avulsas ou em rajada (/burst)
-
 ├── consumer.c            # Cliente assinante: recebe mensagens, simula perda de ACK e deduplica
-
 ├── protocol.h            # Definições do protocolo de aplicação e abstração de rede (Win/POSIX)
-
 ├── CMakeLists.txt        # Configuração de build multiplataforma (com linkagem estática no Windows)
-
 └── examples/
-
     └── run_demo.bat      # Script automatizado de validação (abre os 4 nós em sequência no Windows)
 ```
 
@@ -72,7 +65,6 @@ O Windows não possui compilador C ou gerenciador de build instalados nativament
 
 ```powershell
 winget install -e --id Kitware.CMake
-
 winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
 ```
 
@@ -88,7 +80,6 @@ Para validar se as ferramentas estão prontas:
 
 ```powershell
 cmake --version
-
 gcc --version
 ```
 
@@ -108,7 +99,6 @@ gcc --version
 
    ```powershell
    git clone https://github.com/Xullas/broker-pubsub-confiavel-c.git
-
    cd broker-pubsub-confiavel-c
    ```
 
@@ -165,20 +155,12 @@ Para validar todos os requisitos do sistema de forma determinística, execute o 
 
 
 1. **`1_BROKER`:** Inicia o servidor central na porta `8080`.
-
 2. **`2_CONS_A` (Cliente Estável — 0% de perda):** Conecta-se ao tópico `esportes`, recebe as mensagens iniciais, sofre uma **queda abrupta simulada** (via encerramento do seu PID) e reconecta após 6 segundos na mesma janela para validar o *Recovery*.
-
 3. **`3_CONS_B` (Cliente Instável — 50% de perda de ACK):** Conecta-se ao mesmo tópico `esportes` descartando aleatoriamente metade das confirmações, forçando o Broker a disparar timeouts e retransmissões.
-
 4. **`4_PRODUCER` (Publicador Único):**
-
     * Envia a mensagem `#1` no tópico `noticias` (ignorada pelo Broker por falta de assinantes).
-
     * Dispara uma rajada (`/burst esportes 3`) gerando as mensagens `#2`, `#3` e `#4` (*fan-out* para `cons_A` e `cons_B`).
-
     * Aguarda a queda do `cons_A` e publica as mensagens `#5` e `#6` em `esportes`, que ficam retidas na fila offline do `cons_A` e são entregues automaticamente assim que ele reconecta.
-
-
 
 Ao término da execução (~30 segundos), os processos são encerrados para liberar a porta `8080`, mas as **4 janelas permanecem abertas** na tela para inspeção detalhada dos logs.
 
@@ -208,7 +190,7 @@ Caso deseje testar cenários personalizados manualmente, abra terminais distinto
 
   ```powershell
   .\build\consumer.exe
-
+  
   # Informe interativamente: ID do cliente, Tópico e Taxa de perda de ACK (0 a 100)
   ```
 
@@ -220,11 +202,8 @@ Caso deseje testar cenários personalizados manualmente, abra terminais distinto
   .\build\producer.exe
 
   # Comandos disponíveis no prompt PUB>:
-
   #   <topico> <mensagem>          -> Publica uma mensagem avulsa
-
   #   /burst <topico> <quantidade> -> Envia N mensagens sequenciais
-
   #   /sair                        -> Encerra a conexão
   ```
 
