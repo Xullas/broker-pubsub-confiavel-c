@@ -78,7 +78,9 @@ int main(void) {
     printf("Aguardando mensagens...\n\n");
 
     char buffer[BUFFER_SIZE];
-    int last_processed_id = -1; // Guarda o ID da última mensagem confirmada (evita duplicatas)
+    int processed_ids[MAX_PROCESSED_HISTORY];
+    int processed_count = 0;
+    int processed_next_idx = 0;
 
     // 8. Loop principal de escuta das mensagens enviadas pelo Broker
     while (1) {
@@ -102,11 +104,27 @@ int main(void) {
 
             if (campos_lidos == 3) {
                 // Verifica se já processamos essa mesma mensagem antes (retransmissão por perda de ACK)
-                if (msg_id == last_processed_id) {
+                int ja_processada = 0;
+                for (int i = 0; i < processed_count; i++) {
+                    if (processed_ids[i] == msg_id) {
+                        ja_processada = 1;
+                        break;
+                    }
+                }
+
+                if (ja_processada) {
                     printf("[DUPLICADA] Msg #%d recebida novamente (retransmissao do Broker).\n", msg_id);
                 } else {
                     printf("[RECEBIDA] Topico='%s' | ID=#%d | Conteudo: %s\n",
                            msg_topic, msg_id, payload);
+
+                    // Registra o ID como processado imediatamente para garantir idempotência
+                    processed_ids[processed_next_idx] = msg_id;
+                    // Garante um buffer circular com o operador de módulo
+                    processed_next_idx = (processed_next_idx + 1) % MAX_PROCESSED_HISTORY;
+                    if (processed_count < MAX_PROCESSED_HISTORY) {
+                        processed_count++;
+                    }
                 }
 
                 // Sorteia um número entre 0 e 99 para simular falha de rede no envio do ACK
@@ -117,9 +135,7 @@ int main(void) {
                     // Simula perda: não envia o ACK, forçando o Broker a retransmitir após o timeout
                     printf("   -> [FALHA SIMULADA] ACK da msg #%d perdido! Broker tera que retransmitir...\n", msg_id);
                 } else {
-                    // Atualiza o último ID processado e envia a confirmação (ACK) ao Broker
-                    last_processed_id = msg_id;
-
+                    // Envia a confirmação (ACK) ao Broker
                     char ack_cmd[BUFFER_SIZE];
                     snprintf(ack_cmd, sizeof(ack_cmd), "%s %s %d\n", CMD_ACK, client_id, msg_id);
 

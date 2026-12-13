@@ -34,6 +34,7 @@
 #define MAX_TOPIC_LEN 64          // Tamanho máximo do nome do tópico
 #define MAX_CLIENT_ID_LEN 64      // Tamanho máximo do ID do consumidor
 #define MAX_PAYLOAD_LEN 512       // Tamanho máximo do texto da mensagem
+#define MAX_PROCESSED_HISTORY 256 // Tamanho máximo do histórico circular de IDs já processados
 
 #define ACK_TIMEOUT_SEC 3         // Tempo (em segundos) sem ACK antes de retransmitir
 #define MAX_RETRIES 5             // Limite máximo de tentativas de reenvio

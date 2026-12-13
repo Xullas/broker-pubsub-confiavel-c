@@ -1,225 +1,88 @@
-# Broker de Mensagens Distribuído (Publish/Subscribe) em C
+# 📨 Message Broker Distribuído (Publish/Subscribe) em C
 
+Implementação de um serviço de mensageria assíncrono baseado no paradigma **Publish/Subscribe (Pub/Sub)** em linguagem C pura, desenvolvido como trabalho final da disciplina **FACOM32606 – Sistemas Distribuídos** (Universidade Federal de Uberlândia – UFU).
 
+O sistema opera sobre **sockets TCP** com suporte multiplataforma (**Windows / Winsock2** e **Linux / POSIX**) e implementa garantias de entrega na camada de aplicação (**ACK**, **retransmissão temporizada**, **deduplicação/idempotência** e **retenção offline com recovery**).
 
-Implementação de um *Message Broker* baseado no paradigma **Publish/Subscribe** utilizando sockets TCP (`Winsock2`/`POSIX`) e programação concorrente com múltiplas *threads* (`pthreads`). O projeto foi desenvolvido como trabalho final da disciplina de **Sistemas Distribuídos**, com foco em entrega confiável, tolerância a falhas de rede e recuperação de estado (*recovery*).
+---
 
+## ✨ Principais Recursos
 
+- **Desacoplamento por Tópicos:** Produtores publicam eventos em tópicos nomeados sem conhecer os consumidores inscritos.
+- **Concorrência Multi-thread (`pthreads`):** O Broker utiliza uma *thread* dedicada para aceitar conexões (`accept`), uma *thread* por cliente conectado e uma *thread* supervisora para controle de *timeouts*, sincronizadas via `pthread_mutex_t`.
+- **Entrega Confiável (*At-Least-Once*):** Cada mensagem enviada exige confirmação explícita (`ACK`) da aplicação consumidora. Em caso de perda, o Broker reenvia a mensagem automaticamente em até **5 tentativas**.
+- **Idempotência no Consumidor:** O cliente mantém um histórico circular dos `msg_id` já processados, descartando retransmissões duplicadas (`[DUPLICADA]`) e reenviando o `ACK` ao servidor.
+- **Tolerância a Falhas e *Recovery*:** Assinaturas são vinculadas ao `client_id` lógico (e não ao descritor de socket). Caso um consumidor caia, novas mensagens do tópico ficam retidas em fila (`[QUEUE]`) e são entregues em ordem na reconexão (`[RECOVERY]`).
+- **Portabilidade Windows / Linux:** Abstração de rede em `protocol.h` e build automatizado via `CMake` com scripts de demonstração para ambos os sistemas operacionais.
 
 ---
 
 
 
-## 📋 Visão Geral e Funcionalidades
+## 🏗️ Arquitetura e Fluxo do Protocolo
 
 
 
-O sistema desacopla produtores e consumidores por meio de um nó central (**Broker**) operando sobre TCP na porta `8080`. As principais garantias arquiteturais implementadas são:
+### Visão Geral dos Componentes
 
 
 
-* **Roteamento Seletivo por Tópicos:** Mensagens publicadas em tópicos sem assinantes ativos ou históricos são descartadas de forma controlada, evitando sobrecarga desnecessária.
-
-* **Entrega Múltipla (*Fan-out*):** Uma mesma publicação é replicada simultaneamente para todos os consumidores inscritos no tópico correspondente.
-
-* **Entrega Confiável via ACK e Timeout:** O Broker mantém um controle de estado por mensagem enviada e aguarda a confirmação (`ACK`) de cada destinatário. Caso o tempo limite expire, executa até **5 tentativas de retransmissão** (`[RETRY 1/5]` a `[RETRY 5/5]`).
-
-* **Deduplicação no Consumidor:** Cada cliente rastreia os identificadores (`ID`) das mensagens já processadas, descartando duplicatas geradas por retransmissões tardias sem reprocessar o *payload*, mas reenviando o `ACK` para destravar a fila do Broker.
-
-* **Persistência em Memória e *Recovery*:** Quando um assinante sofre desconexão abrupta, o Broker retém suas mensagens pendentes em uma fila dedicada (`[QUEUE]`) e realiza o reenvio automático (`[RECOVERY]`) assim que o cliente se reconecta utilizando o mesmo identificador (`client_id`).
-
-
-
----
-
-
-
-## 📂 Estrutura do Repositório
-
-
-
-```text
-trabalhoFinalSD/
-├── broker.c              # Servidor central: gerencia conexões, tópicos, ACKs e filas offline
-├── producer.c            # Cliente publicador: envia mensagens avulsas ou em rajada (/burst)
-├── consumer.c            # Cliente assinante: recebe mensagens, simula perda de ACK e deduplica
-├── protocol.h            # Definições do protocolo de aplicação e abstração de rede (Win/POSIX)
-├── CMakeLists.txt        # Configuração de build multiplataforma (com linkagem estática no Windows)
-└── examples/
-    └── run_demo.bat      # Script automatizado de validação (abre os 4 nós em sequência no Windows)
+```mermaid
+flowchart LR
+    P[Producer] -- "PUB msg_id topico payload" --> BrokerBox
+    subgraph BrokerBox["Message Broker (Porta 8080)"]
+        direction TB
+        T1["Thread Accept\n(Novas Conexões)"]
+        T2["Threads de Clientes\n(SUB / PUB / ACK)"]
+        T3["Thread Supervisora\n(Timeout & Retransmissão)"]
+        Q[("Filas por client_id\n(Protegidas por Mutex)")]
+        T2 <--> Q
+        T3 <--> Q
+    end
+    BrokerBox -- "MSG msg_id topico payload" --> CA["Consumer A\n(0% perda ACK)"]
+    CA -- "ACK client_id msg_id" --> BrokerBox
+    BrokerBox -- "MSG / RETRY" --> CB["Consumer B\n(50% perda ACK)"]
+    CB -. "ACK perdido / reenviado" .-> BrokerBox
 ```
 
+### Cenários de Falha e Recuperação (*Sequence Diagram*)
 
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant B as Broker (8080)
+    participant A as cons_A (Estável)
+    participant B2 as cons_B (50% Perda ACK)
 
----
+    A->>B: SUB cons_A esportes
+    B2->>B: SUB cons_B esportes
 
+    Note over P,B2: 1. Retransmissão e Deduplicação
+    P->>B: PUB #3 esportes Mensagem_em_rajada_2
+    B->>A: MSG esportes #3 Mensagem_em_rajada_2
+    B->>B2: MSG esportes #3 Mensagem_em_rajada_2
+    A->>B: ACK cons_A #3
+    B2--xB: ACK cons_B #3 (Perdido)
+    Note over B: Timeout expirado
+    B->>B2: MSG esportes #3 [RETRY 1/5]
+    Note over B2: ID #3 já processado -> [DUPLICADA]
+    B2->>B: ACK cons_B #3
 
-
-## 🛠️ Pré-requisitos e Instalação (Windows)
-
-
-
-O Windows não possui compilador C ou gerenciador de build instalados nativamente. Para compilar e executar o projeto em uma máquina limpa, instale o **CMake** e o **MinGW-w64 (GCC)** via terminal (`PowerShell` ou `Prompt de Comando`) utilizando o gerenciador de pacotes oficial do Windows (`winget`):
-
-
-
-```powershell
-winget install -e --id Kitware.CMake
-winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
+    Note over P,B2: 2. Queda Abrupta e Recovery Offline
+    A--xB: Queda abrupta (PID encerrado)
+    P->>B: PUB #5 esportes Gol nos acrescimos
+    Note over B: cons_A offline -> Retida em [QUEUE]
+    B->>B2: MSG esportes #5 Gol nos acrescimos
+    B2->>B: ACK cons_B #5
+    Note over A: cons_A reiniciado após 6s
+    A->>B: SUB cons_A esportes
+    B->>A: MSG esportes #5 [RECOVERY]
+    A->>B: ACK cons_A #5
 ```
 
+## 📡 Protocolo de Aplicação
 
-
-> **Importante:** Após a conclusão das instalações, **feche e abra novamente o terminal** para que as variáveis de ambiente (`PATH`) sejam atualizadas com os caminhos do `cmake` e do `gcc`.
-
-
-
-Para validar se as ferramentas estão prontas:
-
-
-
-```powershell
-cmake --version
-gcc --version
-```
-
-
-
----
-
-
-
-## ⚙️ Como Compilar o Projeto
-
-
-
-1. **Clone o repositório e acesse a pasta do projeto:**
-
-
-
-   ```powershell
-   git clone https://github.com/Xullas/broker-pubsub-confiavel-c.git
-   cd broker-pubsub-confiavel-c
-   ```
-
-
-
-2. **Gere os arquivos de build com o CMake (forçando o gerador MinGW):**
-
-
-
-   ```powershell
-   cmake -B build -G "MinGW Makefiles"
-   ```
-
-
-
-*(Nota: Caso esteja utilizando o **CLion**, basta clicar em **Build > Build Project** no menu superior — ou usar o atalho `Ctrl + F9` — que a IDE gera automaticamente os executáveis na pasta `cmake-build-debug\`).*
-
-
-
-3. **Compile os executáveis (`broker.exe`, `producer.exe` e `consumer.exe`):**
-
-
-
-   ```powershell
-   cmake --build build
-   ```
-
-
-
-Ao final do processo, os três executáveis estarão disponíveis dentro do diretório `build\`.
-
-
-
----
-
-
-
-## 🚀 Executando a Demonstração Automatizada
-
-
-
-Para validar todos os requisitos do sistema de forma determinística, execute o script `run_demo.bat` a partir da raiz do projeto:
-
-
-
-```powershell
-.\examples\run_demo.bat
-```
-
-
-
-### O que o script executa passo a passo:
-
-
-
-1. **`1_BROKER`:** Inicia o servidor central na porta `8080`.
-2. **`2_CONS_A` (Cliente Estável — 0% de perda):** Conecta-se ao tópico `esportes`, recebe as mensagens iniciais, sofre uma **queda abrupta simulada** (via encerramento do seu PID) e reconecta após 6 segundos na mesma janela para validar o *Recovery*.
-3. **`3_CONS_B` (Cliente Instável — 50% de perda de ACK):** Conecta-se ao mesmo tópico `esportes` descartando aleatoriamente metade das confirmações, forçando o Broker a disparar timeouts e retransmissões.
-4. **`4_PRODUCER` (Publicador Único):**
-    * Envia a mensagem `#1` no tópico `noticias` (ignorada pelo Broker por falta de assinantes).
-    * Dispara uma rajada (`/burst esportes 3`) gerando as mensagens `#2`, `#3` e `#4` (*fan-out* para `cons_A` e `cons_B`).
-    * Aguarda a queda do `cons_A` e publica as mensagens `#5` e `#6` em `esportes`, que ficam retidas na fila offline do `cons_A` e são entregues automaticamente assim que ele reconecta.
-
-Ao término da execução (~30 segundos), os processos são encerrados para liberar a porta `8080`, mas as **4 janelas permanecem abertas** na tela para inspeção detalhada dos logs.
-
-
-
----
-
-
-
-## 💻 Execução Manual (Opcional)
-
-
-
-Caso deseje testar cenários personalizados manualmente, abra terminais distintos na raiz do projeto e execute:
-
-
-
-* **Terminal 1 — Broker:**
-
-  ```powershell
-  .\build\broker.exe
-  ```
-
-
-
-* **Terminal 2 — Consumidor:**
-
-  ```powershell
-  .\build\consumer.exe
-  
-  # Informe interativamente: ID do cliente, Tópico e Taxa de perda de ACK (0 a 100)
-  ```
-
-
-
-* **Terminal 3 — Produtor:**
-
-  ```powershell
-  .\build\producer.exe
-
-  # Comandos disponíveis no prompt PUB>:
-  #   <topico> <mensagem>          -> Publica uma mensagem avulsa
-  #   /burst <topico> <quantidade> -> Envia N mensagens sequenciais
-  #   /sair                        -> Encerra a conexão
-  ```
-
-
-
----
-
-
-
-## 📡 Especificação do Protocolo de Aplicação
-
-
-
-A comunicação sobre TCP utiliza mensagens textuais delimitadas por quebra de linha (`\n`):
-
-
+A comunicação utiliza mensagens textuais delimitadas por quebra de linha (`\n`) sobre TCP:
 
 | Direção | Comando / Formato | Descrição |
 | :--- | :--- | :--- |
@@ -227,3 +90,198 @@ A comunicação sobre TCP utiliza mensagens textuais delimitadas por quebra de l
 | `Client -> Broker` | `PUB <msg_id> <topico> <payload>` | Publica uma nova mensagem no tópico especificado. |
 | `Broker -> Client` | `MSG <msg_id> <topico> <payload>` | Encaminha a mensagem publicada ao consumidor inscrito. |
 | `Client -> Broker` | `ACK <client_id> <msg_id>` | Confirma o recebimento da mensagem para remoção da fila de retransmissão. |
+
+---
+
+## 📁 Estrutura do Repositório
+
+```text
+broker-pubsub-confiavel-c/
+├── src/
+│   ├── broker.c        # Servidor central multi-thread, roteamento, filas e retransmissão
+│   ├── producer.c      # Cliente emissor (envio unitário e comando /burst)
+│   ├── consumer.c      # Cliente assinante com deduplicação e simulação de perda de ACK
+│   └── protocol.h      # Constantes do protocolo e camada de portabilidade Winsock2/POSIX
+├── examples/
+│   ├── run_demo.bat    # Orquestração automatizada dos testes no Windows
+│   └── run_demo.sh     # Orquestração automatizada dos testes no Linux
+├── CMakeLists.txt      # Configuração de build multiplataforma (linkagem estática no Windows)
+└── README.md           # Documentação do projeto
+```
+
+---
+
+## 🚀 Guia Completo: Como Instalar, Compilar e Executar
+
+Escolha abaixo o guia correspondente ao seu sistema operacional. Todas as etapas partem de um computador recém-ligado, incluindo a verificação e instalação das ferramentas necessárias.
+
+---
+
+### 🪟 Guia 1: Windows (10 / 11)
+
+#### 1. Verificar e Instalar Dependências (Git, GCC/MinGW e CMake)
+Abra o **PowerShell** ou o **Prompt de Comando (cmd)** e verifique se as ferramentas já estão instaladas:
+
+```powershell
+git --version
+gcc --version
+cmake --version
+```
+
+Caso algum comando não seja reconhecido, instale tudo rapidamente usando o gerenciador de pacotes nativo do Windows (**winget**):
+
+```powershell
+winget install --id Git.Git -e --source winget
+winget install --id Kitware.CMake -e --source winget
+winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e --source winget
+```
+
+> **Importante:** Após a instalação, **feche e abra novamente** o terminal para que o Windows atualize as variáveis de ambiente (`PATH`).
+
+#### 2. Clonar o Repositório
+
+```powershell
+git clone https://github.com/SEU-USUARIO/broker-pubsub-confiavel-c.git
+cd broker-pubsub-confiavel-c
+```
+
+#### 3. Compilar o Projeto
+Gere os arquivos de build com o CMake (usando MinGW Makefiles) e compile os executáveis:
+
+
+```powershell
+cmake -B build -G "MinGW Makefiles"
+cmake --build build
+```
+
+Os executáveis `broker.exe`, `producer.exe` e `consumer.exe` serão gerados na pasta `build\`.
+
+
+#### 4. Executar a Demonstração Automatizada (Recomendado)
+Na raiz do repositório, execute o script Batch:
+
+
+```bat
+examples\run_demo.bat
+```
+> **Aviso do Firewall do Windows:** Na primeira vez que o `broker.exe` iniciar, o Windows Defender Firewall exibirá um alerta solicitando permissão de rede porque o servidor abre a porta TCP `8080`. Clique em Permitir acesso para que os clientes possam se conectar.
+
+
+O script abrirá **4 janelas do Prompt de Comando** (`1_BROKER`, `2_CONS_A`, `3_CONS_B` e `4_PRODUCER`) e executará automaticamente todo o roteiro de testes (entrega normal, rajada, queda abrupta de consumidor, retenção em fila, reconexão com *recovery* e retransmissão por perda de ACK).
+
+#### 5. Execução Manual (Opcional)
+Para testar manualmente em 3 terminais separados dentro da pasta do projeto:
+1. **Terminal 1 (Broker):** `.\build\broker.exe`
+2. **Terminal 2 (Consumidor):** `.\build\consumer.exe` *(informe `client_id`, `tópico` e `% de perda de ACK`)*
+3. **Terminal 3 (Produtor):** `.\build\producer.exe` *(digite `<topico> <mensagem>` ou `/burst <topico> <qtd>`)*
+
+---
+
+### 🐧 Guia 2: Linux (Ubuntu / Debian / Mint)
+
+#### 1. Verificar e Instalar Dependências (`git`, `build-essential` e `cmake`)
+Abra o terminal (`Ctrl + Alt + T`) e verifique se o compilador C e o CMake estão disponíveis:
+
+
+```bash
+git --version
+gcc --version
+cmake --version
+```
+
+Se algum deles não estiver instalado, atualize os repositórios e instale os pacotes necessários via `apt`:
+
+```bash
+sudo apt update && sudo apt install -y git build-essential cmake
+```
+
+*(O pacote `build-essential` já inclui o compilador `gcc`, o `make` e os cabeçalhos padrão de threads POSIX `pthread`).*
+
+
+#### 2. Clonar o Repositório
+
+```bash
+git clone https://github.com/SEU-USUARIO/broker-pubsub-confiavel-c.git
+cd broker-pubsub-confiavel-c
+```
+
+#### 3. Compilar o Projeto
+
+```bash
+cmake -B build
+cmake --build build
+```
+
+Os binários `broker`, `producer` e `consumer` serão gerados dentro do diretório `build/`.
+
+#### 4. Executar a Demonstração Automatizada (Recomendado)
+Dê permissão de execução ao script Shell e inicie o teste orquestrado:
+
+```bash
+chmod +x examples/run_demo.sh
+./examples/run_demo.sh
+```
+> **Nota:** Em ambientes gráficos (GNOME, XFCE, KDE), o script abre 4 janelas separadas (`1_BROKER`, `2_CONS_A`, `3_CONS_B` e `4_PRODUCER`). Em sessões SSH ou terminais sem interface gráfica (*headless*), os logs são exibidos unificados no terminal atual com prefixos por componente.
+
+#### 5. Execução Manual (Opcional)
+Para interagir manualmente em 3 abas ou janelas de terminal na raiz do projeto:
+
+1. **Terminal 1 (Broker):** `./build/broker`
+2. **Terminal 2 (Consumidor):** `./build/consumer` *(informe `client_id`, `tópico` e `% de perda de ACK`)*
+3. **Terminal 3 (Produtor):** `./build/producer` *(digite `<topico> <mensagem>` ou `/burst <topico> <qtd>`)*
+
+---
+## 🧪 Evidência de Execução (Logs Reais)
+
+Saída capturada no terminal do **Broker** durante a execução da demonstração automatizada:
+
+```text
+=== BROKER INICIADO NA PORTA 8080 ===
+[SUB] Cliente 'cons_A' inscrito no topico 'esportes'.
+[SUB] Cliente 'cons_B' inscrito no topico 'esportes'.
+[PUB] Msg #1 no topico 'noticias' ignorada (nenhum assinante registrado).
+[PUB] Msg #2 enviada para 'cons_A' (topico 'esportes').
+[PUB] Msg #2 enviada para 'cons_B' (topico 'esportes').
+[ACK] Confirmacao recebida de 'cons_A' para msg #2. Removida da fila.
+[PUB] Msg #3 enviada para 'cons_A' (topico 'esportes').
+[PUB] Msg #3 enviada para 'cons_B' (topico 'esportes').
+[ACK] Confirmacao recebida de 'cons_B' para msg #2. Removida da fila.
+[ACK] Confirmacao recebida de 'cons_A' para msg #3. Removida da fila.
+[PUB] Msg #4 enviada para 'cons_A' (topico 'esportes').
+[PUB] Msg #4 enviada para 'cons_B' (topico 'esportes').
+[ACK] Confirmacao recebida de 'cons_A' para msg #4. Removida da fila.
+[ACK] Confirmacao recebida de 'cons_B' para msg #4. Removida da fila.
+[RETRY 1/5] Timeout! Retransmitindo msg #3 para 'cons_B'...
+[DESCONEXAO] Cliente 'cons_A' (topico 'esportes') ficou offline. Mensagens serao retidas.
+[RETRY 2/5] Timeout! Retransmitindo msg #3 para 'cons_B'...
+[QUEUE] Msg #5 retida para 'cons_A' (offline).
+[PUB] Msg #5 enviada para 'cons_B' (topico 'esportes').
+[QUEUE] Msg #6 retida para 'cons_A' (offline).
+[PUB] Msg #6 enviada para 'cons_B' (topico 'esportes').
+[ACK] Confirmacao recebida de 'cons_B' para msg #5. Removida da fila.
+[SUB] Cliente 'cons_A' RECONECTADO no topico 'esportes'.
+[RECOVERY] Reenviando msg #5 pendente para 'cons_A'...
+[RECOVERY] Reenviando msg #6 pendente para 'cons_A'...
+[ACK] Confirmacao recebida de 'cons_A' para msg #5. Removida da fila.
+[ACK] Confirmacao recebida de 'cons_A' para msg #6. Removida da fila.
+[RETRY 3/5] Timeout! Retransmitindo msg #3 para 'cons_B'...
+[RETRY 1/5] Timeout! Retransmitindo msg #6 para 'cons_B'...
+[RETRY 4/5] Timeout! Retransmitindo msg #3 para 'cons_B'...
+[RETRY 2/5] Timeout! Retransmitindo msg #6 para 'cons_B'...
+[ACK] Confirmacao recebida de 'cons_B' para msg #6. Removida da fila.
+[RETRY 5/5] Timeout! Retransmitindo msg #3 para 'cons_B'...
+[FALHA] Desistindo da msg #3 para 'cons_B' apos 5 tentativas.
+```
+
+---
+
+## 👥 Autores
+
+Projeto desenvolvido para a disciplina de **Sistemas Distribuídos (FACOM32606 – UFU – 2026/2)**:
+
+- Alan Thúlio Dias Costa
+- Catiuscia da Conceição Deodato
+- Julio Gonçalves Palharini
+- Leandro Prado Martins
+- Maitê Finzi de Sousa Buiatti
+- Vitor Hugo Rocha Curcino

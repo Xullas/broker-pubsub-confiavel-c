@@ -58,8 +58,8 @@ timeout /t 3 /nobreak > nul
 echo 5. Derrubando CONSUMIDOR A (PID %PID_CONS_A%)...
 taskkill /F /PID %PID_CONS_A% > nul 2>&1
 
-:: Aguarda 15s para o cons_A reconectar, receber #5..#6 e o cons_B finalizar
-timeout /t 15 /nobreak > nul
+:: Aguarda 30s para o cons_A reconectar, receber #5..#6 e o cons_B finalizar
+timeout /t 30 /nobreak > nul
 
 :: -------------------------------------------------------------------------
 :: PASSO 6: Encerrar executaveis (mantendo as 4 janelas visiveis)
