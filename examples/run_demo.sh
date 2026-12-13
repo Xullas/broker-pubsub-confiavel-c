@@ -41,22 +41,22 @@ open_terminal() {
 
     if [[ -n "$DISPLAY" || -n "$WAYLAND_DISPLAY" ]]; then
         if command -v gnome-terminal >/dev/null 2>&1; then
-            gnome-terminal --title="$title" -- bash -c "$cmd; echo; read -p 'Pressione ENTER para fechar...'" &
+            gnome-terminal --title="$title" -- bash +m -c "$cmd; echo; read -p 'Pressione ENTER para fechar...'" &
             return 0
         elif command -v xfce4-terminal >/dev/null 2>&1; then
-            xfce4-terminal --title="$title" --hold -e "bash -c \"$cmd\"" &
+            xfce4-terminal --title="$title" --hold -e "bash +m -c \"$cmd\"" &
             return 0
         elif command -v konsole >/dev/null 2>&1; then
-            konsole --noclose -p tabtitle="$title" -e bash -c "$cmd" &
+            konsole --noclose -p tabtitle="$title" -e bash +m -c "$cmd" &
             return 0
         elif command -v xterm >/dev/null 2>&1; then
-            xterm -T "$title" -hold -e bash -c "$cmd" &
+            xterm -T "$title" -hold -e bash +m -c "$cmd" &
             return 0
         fi
     fi
 
     # Fallback para modo headless/SSH (exibe direto no terminal atual com prefixo)
-    bash -c "$cmd" 2>&1 | sed -u "s/^/[$title] /" &
+    bash +m -c "$cmd" 2>/dev/null | sed -u "s/^/[$title] /" &
 }
 
 # -------------------------------------------------------------------------
@@ -75,7 +75,7 @@ echo ''; \
 echo '=== [SIMULACAO] cons_A CAIU! Aguardando 6s para reconectar... ==='; \
 echo ''; \
 sleep 6; \
-(printf 'cons_A\nesportes\n0\n'; sleep 10) | ./$BIN_DIR/consumer"
+(printf 'cons_A\nesportes\n0\n'; sleep 30) | ./$BIN_DIR/consumer"
 
 open_terminal "2_CONS_A" "$CMD_CONS_A"
 sleep 1
@@ -84,10 +84,10 @@ sleep 1
 PID_CONS_A=$(pgrep -n -x consumer)
 
 # -------------------------------------------------------------------------
-# PASSO 3: Abrir CONSUMIDOR B (50% perda de ACK - instavel, mas converge rapido)
+# PASSO 3: Abrir CONSUMIDOR B (50% perda de ACK - instavel, mas converge)
 # -------------------------------------------------------------------------
 echo "3. Abrindo CONSUMIDOR B (50% perda)..."
-CMD_CONS_B="(printf 'cons_B\nesportes\n50\n'; sleep 40) | ./$BIN_DIR/consumer"
+CMD_CONS_B="(printf 'cons_B\nesportes\n50\n'; sleep 50) | ./$BIN_DIR/consumer"
 open_terminal "3_CONS_B" "$CMD_CONS_B"
 sleep 1
 
