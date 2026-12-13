@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-
+set +m
 # =========================================================================
 # Script de Demonstracao Automatizada - Message Broker Pub/Sub (Linux)
 # Equivalente ao examples/run_demo.bat
@@ -109,8 +109,8 @@ if [[ -n "$PID_CONS_A" ]]; then
     kill -9 "$PID_CONS_A" >/dev/null 2>&1 || true
 fi
 
-# Aguarda 15s para o cons_A reconectar, receber #5..#6 e o cons_B finalizar
-sleep 15
+# Aguarda 30s para o cons_A reconectar, receber #5..#6 e o cons_B finalizar
+sleep 30
 
 # -------------------------------------------------------------------------
 # PASSO 6: Encerrar executaveis (mantendo as 4 janelas visiveis)
