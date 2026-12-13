@@ -41,16 +41,16 @@ open_terminal() {
 
     if [[ -n "$DISPLAY" || -n "$WAYLAND_DISPLAY" ]]; then
         if command -v gnome-terminal >/dev/null 2>&1; then
-            gnome-terminal --title="$title" -- bash +m -c "$cmd; echo; read -p 'Pressione ENTER para fechar...'" &
+            gnome-terminal --title="$title" -- bash +m -c "{ $cmd; } 2>/dev/null; echo; read -p 'Pressione ENTER para fechar...'" &
             return 0
         elif command -v xfce4-terminal >/dev/null 2>&1; then
-            xfce4-terminal --title="$title" --hold -e "bash +m -c \"$cmd\"" &
+            xfce4-terminal --title="$title" --hold -e "bash +m -c \"{ $cmd; } 2>/dev/null\"" &
             return 0
         elif command -v konsole >/dev/null 2>&1; then
-            konsole --noclose -p tabtitle="$title" -e bash +m -c "$cmd" &
+            konsole --noclose -p tabtitle="$title" -e bash +m -c "{ $cmd; } 2>/dev/null" &
             return 0
         elif command -v xterm >/dev/null 2>&1; then
-            xterm -T "$title" -hold -e bash +m -c "$cmd" &
+            xterm -T "$title" -hold -e bash +m -c "{ $cmd; } 2>/dev/null" &
             return 0
         fi
     fi
