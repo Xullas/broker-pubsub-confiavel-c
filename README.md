@@ -97,15 +97,16 @@ A comunicação utiliza mensagens textuais delimitadas por quebra de linha (`\n`
 
 ```text
 broker-pubsub-confiavel-c/
-├── src/
-│   ├── broker.c        # Servidor central multi-thread, roteamento, filas e retransmissão
-│   ├── producer.c      # Cliente emissor (envio unitário e comando /burst)
-│   ├── consumer.c      # Cliente assinante com deduplicação e simulação de perda de ACK
-│   └── protocol.h      # Constantes do protocolo e camada de portabilidade Winsock2/POSIX
 ├── examples/
 │   ├── run_demo.bat    # Orquestração automatizada dos testes no Windows
 │   └── run_demo.sh     # Orquestração automatizada dos testes no Linux
+├── .gitignore          # Arquivos e pastas ignorados pelo Git (builds locais)
+├── broker.c            # Servidor central multi-thread, roteamento, filas e retransmissão
 ├── CMakeLists.txt      # Configuração de build multiplataforma (linkagem estática no Windows)
+├── consumer.c          # Cliente assinante com deduplicação e simulação de perda de ACK
+├── Makefile            # Atalho de compilação via make no Linux/MinGW
+├── producer.c          # Cliente emissor (envio unitário e comando /burst)
+├── protocol.h          # Constantes do protocolo e camada de portabilidade Winsock2/POSIX
 └── README.md           # Documentação do projeto
 ```
 
