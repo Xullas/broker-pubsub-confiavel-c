@@ -161,7 +161,7 @@ Os executáveis `broker.exe`, `producer.exe` e `consumer.exe` serão gerados na 
 Na raiz do repositório, execute o script Batch:
 
 ```bat
-examples\run_demo.bat
+.\examples\run_demo.bat
 ```
 
 > **Aviso do Firewall do Windows:** Na primeira vez que o `broker.exe` iniciar, o Windows Defender Firewall exibirá um alerta solicitando permissão de rede porque o servidor abre a porta TCP `8080`. Clique em **Permitir acesso** para que os clientes possam se conectar.
