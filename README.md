@@ -143,7 +143,7 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e --source winget
 #### 2. Clonar o Repositório
 
 ```powershell
-git clone [https://github.com/Xullas/broker-pubsub-confiavel-c.git](https://github.com/Xullas/broker-pubsub-confiavel-c.git)
+git clone https://github.com/Xullas/broker-pubsub-confiavel-c.git
 cd broker-pubsub-confiavel-c
 ```
 
