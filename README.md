@@ -192,7 +192,7 @@ sudo apt update && sudo apt install -y git build-essential cmake
 #### 2. Clonar o Repositório
 
 ```bash
-git clone [https://github.com/Xullas/broker-pubsub-confiavel-c.git](https://github.com/Xullas/broker-pubsub-confiavel-c.git)
+git clone https://github.com/Xullas/broker-pubsub-confiavel-c.git
 cd broker-pubsub-confiavel-c
 ```
 
