@@ -80,16 +80,17 @@ sequenceDiagram
     A->>B: ACK cons_A #5
 ```
 
-## 📡 Protocolo de Aplicação
+### 📡 Protocolo de Aplicação
+A comunicação interna entre clientes e servidor utiliza mensagens textuais delimitadas por quebra de linha (`\n`) sobre TCP:
 
-A comunicação utiliza mensagens textuais delimitadas por quebra de linha (`\n`) sobre TCP:
-
-| Direção | Comando / Formato | Descrição |
+| Direção | Comando / Formato (Rede) | Descrição |
 | :--- | :--- | :--- |
 | `Client -> Broker` | `SUB <client_id> <topico>` | Registra ou reconecta um consumidor em um tópico e dispara o envio de mensagens pendentes. |
-| `Client -> Broker` | `PUB <msg_id> <topico> <payload>` | Publica uma nova mensagem no tópico especificado. |
+| `Client -> Broker` | `PUB <msg_id> <topico> <payload>` | Publica uma nova mensagem no tópico especificado *(o `<msg_id>` é gerado automaticamente pelo `producer` antes do envio)*. |
 | `Broker -> Client` | `MSG <msg_id> <topico> <payload>` | Encaminha a mensagem publicada ao consumidor inscrito. |
 | `Client -> Broker` | `ACK <client_id> <msg_id>` | Confirma o recebimento da mensagem para remoção da fila de retransmissão. |
+
+> **Nota de uso no terminal (`producer`):** Ao executar o `producer` manualmente, o usuário informa apenas `<topico> <payload>` (ex.: `esportes Gol no final`) ou o comando auxiliar `/burst <topico> <quantidade>`. O cliente gera o `<msg_id>` sequencial automaticamente e monta o comando `PUB` completo antes de transmiti-lo ao `Broker`.
 
 ---
 
@@ -142,13 +143,12 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e --source winget
 #### 2. Clonar o Repositório
 
 ```powershell
-git clone https://github.com/SEU-USUARIO/broker-pubsub-confiavel-c.git
+git clone [https://github.com/Xullas/broker-pubsub-confiavel-c.git](https://github.com/Xullas/broker-pubsub-confiavel-c.git)
 cd broker-pubsub-confiavel-c
 ```
 
 #### 3. Compilar o Projeto
 Gere os arquivos de build com o CMake (usando MinGW Makefiles) e compile os executáveis:
-
 
 ```powershell
 cmake -B build -G "MinGW Makefiles"
@@ -157,24 +157,16 @@ cmake --build build
 
 Os executáveis `broker.exe`, `producer.exe` e `consumer.exe` serão gerados na pasta `build\`.
 
-
 #### 4. Executar a Demonstração Automatizada (Recomendado)
 Na raiz do repositório, execute o script Batch:
-
 
 ```bat
 examples\run_demo.bat
 ```
-> **Aviso do Firewall do Windows:** Na primeira vez que o `broker.exe` iniciar, o Windows Defender Firewall exibirá um alerta solicitando permissão de rede porque o servidor abre a porta TCP `8080`. Clique em Permitir acesso para que os clientes possam se conectar.
 
+> **Aviso do Firewall do Windows:** Na primeira vez que o `broker.exe` iniciar, o Windows Defender Firewall exibirá um alerta solicitando permissão de rede porque o servidor abre a porta TCP `8080`. Clique em **Permitir acesso** para que os clientes possam se conectar.
 
 O script abrirá **4 janelas do Prompt de Comando** (`1_BROKER`, `2_CONS_A`, `3_CONS_B` e `4_PRODUCER`) e executará automaticamente todo o roteiro de testes (entrega normal, rajada, queda abrupta de consumidor, retenção em fila, reconexão com *recovery* e retransmissão por perda de ACK).
-
-#### 5. Execução Manual (Opcional)
-Para testar manualmente em 3 terminais separados dentro da pasta do projeto:
-1. **Terminal 1 (Broker):** `.\build\broker.exe`
-2. **Terminal 2 (Consumidor):** `.\build\consumer.exe` *(informe `client_id`, `tópico` e `% de perda de ACK`)*
-3. **Terminal 3 (Produtor):** `.\build\producer.exe` *(digite `<topico> <mensagem>` ou `/burst <topico> <qtd>`)*
 
 ---
 
@@ -182,7 +174,6 @@ Para testar manualmente em 3 terminais separados dentro da pasta do projeto:
 
 #### 1. Verificar e Instalar Dependências (`git`, `build-essential` e `cmake`)
 Abra o terminal (`Ctrl + Alt + T`) e verifique se o compilador C e o CMake estão disponíveis:
-
 
 ```bash
 git --version
@@ -198,11 +189,10 @@ sudo apt update && sudo apt install -y git build-essential cmake
 
 *(O pacote `build-essential` já inclui o compilador `gcc`, o `make` e os cabeçalhos padrão de threads POSIX `pthread`).*
 
-
 #### 2. Clonar o Repositório
 
 ```bash
-git clone https://github.com/SEU-USUARIO/broker-pubsub-confiavel-c.git
+git clone [https://github.com/Xullas/broker-pubsub-confiavel-c.git](https://github.com/Xullas/broker-pubsub-confiavel-c.git)
 cd broker-pubsub-confiavel-c
 ```
 
@@ -222,15 +212,46 @@ Dê permissão de execução ao script Shell e inicie o teste orquestrado:
 chmod +x examples/run_demo.sh
 ./examples/run_demo.sh
 ```
+
 > **Nota:** Em ambientes gráficos (GNOME, XFCE, KDE), o script abre 4 janelas separadas (`1_BROKER`, `2_CONS_A`, `3_CONS_B` e `4_PRODUCER`). Em sessões SSH ou terminais sem interface gráfica (*headless*), os logs são exibidos unificados no terminal atual com prefixos por componente.
 
-#### 5. Execução Manual (Opcional)
-Para interagir manualmente em 3 abas ou janelas de terminal na raiz do projeto:
+---
 
-1. **Terminal 1 (Broker):** `./build/broker`
-2. **Terminal 2 (Consumidor):** `./build/consumer` *(informe `client_id`, `tópico` e `% de perda de ACK`)*
-3. **Terminal 3 (Produtor):** `./build/producer` *(digite `<topico> <mensagem>` ou `/burst <topico> <qtd>`)*
+### 🖥️ Execução Manual (Opcional — Passo a Passo em Terminais Separados)
 
+Caso prefira testar o comportamento interativo sem usar os scripts automatizados, abra **três terminais** na raiz do projeto (após compilar na pasta `build/`):
+
+1. **Terminal 1 — Iniciar o Broker (Servidor):**
+   ```bash
+   ./build/broker        # Linux (no Windows: .\build\broker.exe)
+   ```
+
+2. **Terminal 2 — Iniciar um Consumidor:**
+   ```bash
+   ./build/consumer      # Linux (no Windows: .\build\consumer.exe)
+   ```
+   Em seguida, preencha os três parâmetros solicitados interativamente:
+   ```text
+   ID do cliente: cons_1
+   Topico para assinar: esportes
+   Taxa simulada de perda de ACK (%): 0
+   ```
+   *(Dica: para testar falhas de rede e retransmissão, abra um quarto terminal com outro consumidor, como `cons_2`, e informe `50` na taxa de perda de ACK).*
+
+3. **Terminal 3 — Iniciar o Produtor e Publicar Mensagens:**
+   ```bash
+   ./build/producer      # Linux (no Windows: .\build\producer.exe)
+   ```
+   Com o produtor conectado, digite os comandos de publicação diretamente no console:
+    * **Envio unitário (`<topico> <mensagem>`):**
+      ```text
+      esportes Gol nos acrescimos
+      ```
+    * **Envio em rajada (`/burst <topico> <quantidade>`):**
+      ```text
+      /burst esportes 5
+      ```
+      
 ---
 ## 🧪 Evidência de Execução (Logs Reais)
 
